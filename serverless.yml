@@ -1,0 +1,51 @@
+service: serverless-challenge-api
+
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  stage: ${opt:stage, 'dev'}
+  environment:
+    STAGE: ${self:provider.stage}
+    TABELA_FUNCIONARIOS: ${self:service}-funcionarios-${self:provider.stage}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+          Resource:
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.TABELA_FUNCIONARIOS}"
+
+plugins:
+  - serverless-offline
+
+functions:
+  funcionariosApi:
+    handler: src/presentation/handlers/handler.handler
+    events:
+      - http:
+          path: funcionario
+          method: post
+          cors: true
+
+resources:
+  Resources:
+    FuncionariosTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.TABELA_FUNCIONARIOS}
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        BillingMode: PAY_PER_REQUEST
+        StreamSpecification:
+          StreamViewType: NEW_AND_OLD_IMAGES
+
+
+
