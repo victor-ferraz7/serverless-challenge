@@ -1,8 +1,8 @@
-import { CriarFuncionarioUseCase } from '../use-cases/criarFuncionarioUseCase';
-import { Funcionario } from '../../domain/entities/Funcionario';
-import { IFuncionarioRepository } from '../../domain/repositories/IFuncionarioRepository';
+import { CriarFuncionarioUseCase } from '../criarFuncionarioUseCase';
+import { Funcionario } from '../../../domain/entities/Funcionario';
+import { IFuncionarioRepository } from '../../../domain/repositories/IFuncionarioRepository';
 
-jest.mock('../../domain/repositories/IFuncionarioRepository');
+jest.mock('../../../domain/repositories/IFuncionarioRepository');
 
 describe('CriarFuncionarioUseCase', () => {
     let mockFuncionarioRepository: jest.Mocked<IFuncionarioRepository>;

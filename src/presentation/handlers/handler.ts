@@ -1,9 +1,17 @@
 import { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { CriarFuncionarioUseCase } from '../../application/use-cases/criarFuncionarioUseCase';
 import { DynamoDBFuncionarioRepository } from '../../infrastructure/database/DynamoDBFuncionarioRepository';
+import { AtualizarFuncionarioUseCase } from '../../application/use-cases/atualizarFuncionarioUseCase';
+import { ObterFuncionarioUseCase } from '../../application/use-cases/obterFuncionarioUseCase';
+import { ListarFuncionariosUseCase } from '../../application/use-cases/listarFuncionariosUseCase';
+import { DeletarFuncionarioUseCase } from '../../application/use-cases/deletarFuncionarioUseCase';
 
 type Dependecies = {
-    createFuncionarioUseCase: CriarFuncionarioUseCase;
+    criarFuncionarioUseCase: CriarFuncionarioUseCase;
+    atualizarFuncionarioUseCase: AtualizarFuncionarioUseCase;
+    obterFuncionarioUseCase: ObterFuncionarioUseCase;
+    deletarFuncionarioUseCase: DeletarFuncionarioUseCase;
+    listarFuncionariosUseCase: ListarFuncionariosUseCase;
 }
 
 const defaultHeaders = {
@@ -27,11 +35,15 @@ const getDependencies = (): Dependecies => {
         const repository = new DynamoDBFuncionarioRepository();
 
         dependencies = {
-            createFuncionarioUseCase: new CriarFuncionarioUseCase(repository),
+            criarFuncionarioUseCase: new CriarFuncionarioUseCase(repository),
+            atualizarFuncionarioUseCase: new AtualizarFuncionarioUseCase(repository),
+            obterFuncionarioUseCase: new ObterFuncionarioUseCase(repository),
+            deletarFuncionarioUseCase: new DeletarFuncionarioUseCase(repository),
+            listarFuncionariosUseCase: new ListarFuncionariosUseCase(repository),
         };
 
     }    
-    return dependencies;
+    return dependencies as Dependecies;
 }
 
 export const resetDependencies = (): void => {
@@ -56,7 +68,7 @@ const handleCriarFuncionario = async (event: APIGatewayProxyEvent): Promise<APIG
         input.id = id;
     }
 
-    const funcionario =  await getDependencies().createFuncionarioUseCase.execute(input);
+    const funcionario =  await getDependencies().criarFuncionarioUseCase.execute(input);
     return jsonResponse(201, {
         message: 'Funcionario criado com sucesso!',
         data: funcionario,    
@@ -70,13 +82,136 @@ const handleCriarFuncionario = async (event: APIGatewayProxyEvent): Promise<APIG
     }
 }
 
+const handleObterFuncionario = async (
+    event: APIGatewayProxyEvent
+  ): Promise<APIGatewayProxyResult> => {
+    try {
+      const id = event.pathParameters?.id;
+  
+      if (!id) {
+        return jsonResponse(400, { message: 'ID do funcionário é obrigatório' });
+      }
+  
+        const funcionario = await getDependencies().obterFuncionarioUseCase.execute(id);
+  
+      if (!funcionario) {
+        return jsonResponse(404, { message: 'Funcionário não encontrado' });
+    }
+
+    return jsonResponse(200, { data: funcionario });
+    } catch (error: any) {
+        const statusCode = error.statusCode || 500;
+        const message = error.message || 'Erro interno do servidor';
+        return jsonResponse(statusCode, { message });
+    }
+}
+
+const handleListarFuncionarios = async (): Promise<APIGatewayProxyResult> => {
+    try {
+      const funcionarios = await getDependencies().listarFuncionariosUseCase.execute();
+  
+      return jsonResponse(200, {
+        data: funcionarios,
+        count: funcionarios.length,
+      });
+    } catch (error: any) {
+      return jsonResponse(500, {
+        message: error?.message || 'Erro ao listar funcionários',
+      });
+    }
+  };
+
+const handleAtualizarFuncionario = async (
+    event: APIGatewayProxyEvent
+  ): Promise<APIGatewayProxyResult> => {
+    try {
+      const id = event.pathParameters?.id;
+  
+      if (!id) {
+        return jsonResponse(400, { message: 'ID do funcionário é obrigatório' });
+      }
+  
+      if (!event.body) {
+        return jsonResponse(400, { message: 'Corpo da requisição é obrigatório' });
+      }
+  
+      const body = JSON.parse(event.body);
+      const updateData: Record<string, any> = {};
+  
+      if (body.nome !== undefined) updateData.nome = body.nome;
+      if (body.idade !== undefined) updateData.idade = Number(body.idade);
+      if (body.cargo !== undefined) updateData.cargo = body.cargo;
+  
+      if (Object.keys(updateData).length === 0) {
+        return jsonResponse(400, {
+          message: 'Pelo menos um campo deve ser fornecido para atualização',
+        });
+      }
+  
+      const funcionario = await getDependencies().atualizarFuncionarioUseCase.execute(
+        id,
+        updateData
+      );
+  
+      return jsonResponse(200, {
+        message: 'Funcionário atualizado com sucesso',
+        data: funcionario,
+      });
+    } catch (error: any) {
+      let statusCode = 500;
+  
+      if (error?.message?.includes('não encontrado')) {
+        statusCode = 404;
+      } else if (error?.message?.includes('obrigatório')) {
+        statusCode = 400;
+      }
+  
+      return jsonResponse(statusCode, {
+        message: error?.message || 'Erro ao atualizar funcionário',
+      });
+    }
+  };
+
+  const handleDeletarFuncionario = async (
+    event: APIGatewayProxyEvent
+  ): Promise<APIGatewayProxyResult> => {
+    try {
+      const id = event.pathParameters?.id;
+  
+      if (!id) {
+        return jsonResponse(400, { message: 'ID do funcionário é obrigatório' });
+      }
+  
+      await getDependencies().deletarFuncionarioUseCase.execute(id);
+  
+      return jsonResponse(200, { message: 'Funcionário deletado com sucesso' });
+    } catch (error: any) {
+      let statusCode = 500;
+  
+      if (error?.message?.includes('não encontrado')) {
+        statusCode = 404;
+      } else if (error?.message?.includes('obrigatório')) {
+        statusCode = 400;
+      }
+  
+      return jsonResponse(statusCode, {
+        message: error?.message || 'Erro ao deletar funcionário',
+      });
+    }
+  };
+
 type RouteHandler = (
     event: APIGatewayProxyEvent
 ) => Promise<APIGatewayProxyResult>;
 
 const routeHandlers: Record<string, RouteHandler> = {
     'POST /funcionario': handleCriarFuncionario,
+    'GET /funcionarios': handleListarFuncionarios,
+    'GET /funcionario/{id}': handleObterFuncionario,
+    'PUT /funcionario/{id}': handleAtualizarFuncionario,  
+    'DELETE /funcionario/{id}': handleDeletarFuncionario,
 };
+
 
 const getRouteKey = ( event: APIGatewayProxyEvent ): string => 
     `${(event.httpMethod || '').toUpperCase()} ${event.resource || event.path || ''}`; 
